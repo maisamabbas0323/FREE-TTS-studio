@@ -44,18 +44,6 @@ The application features a structured manuscript editor with granular voice adju
 - [License](#license)
 - [Credits](#credits)
 
----
-
-## Preview
-
-| View | Screenshot |
-| --- | --- |
-| **Main Studio Editor** | `docs/screenshots/studio.png` |
-| **Synthesis & Audio Player** | `docs/screenshots/synthesis.png` |
-| **API Configuration** | `docs/screenshots/api.png` |
-| **Mobile & Responsive** | `docs/screenshots/mobile.png` |
-
----
 
 ## About
 
@@ -477,5 +465,5 @@ This project is licensed under the **Apache License 2.0**. See the [LICENSE](LIC
 
 ## Repository Links
 
-- **Repository**: `<your-github-repository-url>`
+- **Repository**: `<https://github.com/maisamabbas0323/FREE-TTS-studio.gi>`
 
