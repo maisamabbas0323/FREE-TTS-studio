@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* Immersive UI Theme Styles */
+@layer utilities {
+  .glass {
+    background: rgba(18, 18, 18, 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  
+  .surface {
+    background: #111111;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .btn-primary {
+    background: #FFFFFF;
+    color: #000000;
+    font-weight: 500;
+    transition: all 0.2s ease-in-out;
+  }
+  
+  .btn-primary:hover {
+    background: #E0E0E0;
+    transform: translateY(-1px);
+  }
+  
+  .nav-item {
+    color: rgba(255, 255, 255, 0.45);
+    transition: all 0.2s ease-in-out;
+    cursor: pointer;
+  }
+  
+  .nav-item:hover {
+    color: #FFFFFF;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  
+  .nav-active {
+    color: #FFFFFF;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
+}
+
