@@ -78,24 +78,21 @@ export function splitTextIntoChunks(text: string, maxChunkLength: number = 800):
 }
 
 export class OpenRouterTTSService {
-  private static BASE_URL = 'https://openrouter.ai/api/v1';
+  private static PROXY_URL = 'https://xkcttmfivzwjkhinnkzs.supabase.co/functions/v1/openrouter-proxy';
 
   /**
-   * Fetches a single HTTP POST speech chunk from OpenRouter
+   * Fetches a single HTTP POST speech chunk via Supabase Edge Function proxy
    */
   private static async fetchSingleChunk(
-    apiKey: string,
+    _apiKey: string,
     params: SpeechRequestParams | Record<string, any>
   ): Promise<ChunkAudioData> {
-    const response = await fetch(`${this.BASE_URL}/audio/speech`, {
+    const response = await fetch(this.PROXY_URL, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${apiKey.trim()}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'FREE-TTS studio',
       },
-      body: JSON.stringify(params),
+      body: JSON.stringify({ endpoint: '/audio/speech', body: params }),
     });
 
     if (!response.ok) {
@@ -196,14 +193,10 @@ export class OpenRouterTTSService {
    * Generates speech from text using the OpenRouter TTS endpoint with automatic chunking and 413 adaptive retry
    */
   public static async generateSpeech(
-    apiKey: string,
+    _apiKey: string,
     params: SpeechRequestParams | Record<string, any>,
     onProgress?: (current: number, total: number) => void
   ): Promise<{ blob: Blob; size: string }> {
-    if (!apiKey) {
-      throw new Error('API key is required. Please set it in the API Configuration tab.');
-    }
-
     if (!params.input || typeof params.input !== 'string' || params.input.trim().length === 0) {
       throw new Error('Please enter some text to generate speech.');
     }
@@ -219,7 +212,7 @@ export class OpenRouterTTSService {
         }
 
         const chunkData = await this.processChunkWithAdaptiveFallback(
-          apiKey,
+          '',
           params,
           initialChunks[i],
           800
@@ -243,30 +236,26 @@ export class OpenRouterTTSService {
   }
 
   /**
-   * Tests whether an API key is valid using a fast and cost-free /models endpoint check
+   * Tests whether the Supabase Edge Function proxy is reachable
    */
-  public static async testConnection(apiKey: string): Promise<boolean> {
-    if (!apiKey) {
-      throw new Error('API key is empty.');
-    }
-
+  public static async testConnection(_apiKey: string): Promise<boolean> {
     try {
-      const response = await fetch(`${this.BASE_URL}/models`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${apiKey.trim()}`,
-          'HTTP-Referer': window.location.origin,
-          'X-Title': 'FREE-TTS studio',
-        },
+      const response = await fetch(this.PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: '/chat/completions',
+          body: {
+            model: 'minimax/minimax-m3:free',
+            messages: [{ role: 'user', content: 'Hi' }],
+            max_tokens: 5,
+          },
+        }),
       });
-
-      if (response.status === 401) {
-        throw new Error('Unauthorized: Invalid API key.');
-      }
 
       return response.ok;
     } catch (error: any) {
-      throw new Error(error.message || 'Failed to connect to OpenRouter API.');
+      throw new Error(error.message || 'Failed to connect to Supabase proxy.');
     }
   }
 }

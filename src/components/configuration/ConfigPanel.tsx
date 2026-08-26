@@ -4,11 +4,20 @@
  */
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Sliders, Volume2, Globe, FileAudio, Percent, HelpCircle, Cpu, Radio, Sparkles, MessageSquareDot, ChevronDown, Check, Search, X, AlertCircle } from 'lucide-react';
-import * as Icons from 'lucide-react';
-import { ModelCapability, Adjustment, NarratorMode as NarratorModeType } from '../../types';
+import { Volume2, HelpCircle, Cpu, MessageSquareDot, ChevronDown, Check, X, BookOpen, Compass, Clapperboard, Mic, Newspaper, Book, GraduationCap, Wind, MessageSquare, Award, Briefcase, Sparkles, Theater, Eye, Flame, Ghost, Wand2, Smile, Heart, Hourglass, Trophy, Megaphone, Tv, UserCircle2, Zap } from 'lucide-react';
+import { ModelCapability, Adjustment, NarratorMode } from '../../types';
 import { AVAILABLE_MODELS } from '../../services/openrouter/capabilities';
 import { NARRATOR_MODES, NarratorMode as NarratorModeData } from '../../data/narratorModes';
+
+const ICON_MAP: Record<string, React.ComponentType<any>> = {
+  BookOpen, Compass, Clapperboard, Mic, Newspaper, Book, GraduationCap, Wind,
+  MessageSquare, Award, Briefcase, Sparkles, Theater, Eye, Flame, Ghost,
+  Wand2, Smile, Heart, Hourglass, Trophy, Megaphone, Tv, UserCircle2, Zap
+};
+
+function getIconComponent(iconName: string): React.ComponentType<any> {
+  return ICON_MAP[iconName] || HelpCircle;
+}
 
 interface ConfigPanelProps {
   selectedModel: ModelCapability;
@@ -17,8 +26,8 @@ interface ConfigPanelProps {
   setVoice: (voice: string) => void;
   language: string;
   setLanguage: (lang: string) => void;
-  narratorMode: NarratorModeType;
-  setNarratorMode: (mode: NarratorModeType) => void;
+  narratorMode: NarratorMode;
+  setNarratorMode: (mode: NarratorMode) => void;
   format: string;
   setFormat: (format: string) => void;
   sampleRate: string;
@@ -66,6 +75,16 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
   const languageDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsModelDropdownOpen(false);
+        setIsVoiceDropdownOpen(false);
+        setIsModeDropdownOpen(false);
+        setIsFormatDropdownOpen(false);
+        setIsSampleRateDropdownOpen(false);
+        setIsLanguageDropdownOpen(false);
+      }
+    };
     const handleClickOutside = (event: MouseEvent) => {
       if (modelDropdownRef.current && !modelDropdownRef.current.contains(event.target as Node)) {
         setIsModelDropdownOpen(false);
@@ -87,8 +106,10 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
@@ -103,7 +124,6 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
   const handleModelSelect = (targetModel: ModelCapability) => {
     setSelectedModel(targetModel);
     setIsModelDropdownOpen(false);
-    // Auto-update other defaults matching the model's capabilities
     if (targetModel.voices.length > 0) {
       setVoice(targetModel.voices[0].id);
     }
@@ -119,14 +139,15 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
   };
 
   const handleModeSelect = (mode: NarratorModeData) => {
-    setNarratorMode(mode.id as NarratorModeType);
+    setNarratorMode(mode.id as NarratorMode);
     setIsModeDropdownOpen(false);
 
-    // Apply default speed if defined and supported
     if (mode.defaultSpeed !== undefined && selectedModel.supportsSpeed) {
       setSpeed(mode.defaultSpeed);
     }
   };
+
+  const IconComponent = getIconComponent(currentModeObj.iconName);
 
   return (
     <div className="surface rounded-3xl p-6 flex flex-col justify-between gap-5 w-full h-full overflow-y-auto scrollbar-hide">
@@ -139,6 +160,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           <button
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
             type="button"
+            aria-expanded={isModelDropdownOpen}
+            aria-haspopup="listbox"
             className="w-full flex items-center justify-between bg-[#1A1A1A] border border-white/10 hover:border-white/20 active:bg-[#151515] rounded-2xl p-3 text-left transition-all cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -150,7 +173,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                   {selectedModel.name}
                 </span>
                 <span className="text-[10px] text-white/40 truncate">
-                  {selectedModel.provider} Engine • {selectedModel.formats.join(', ').toUpperCase()}
+                  {selectedModel.provider} Engine · {selectedModel.formats.join(', ').toUpperCase()}
                 </span>
               </div>
             </div>
@@ -178,8 +201,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                       </div>
                       <div className="flex flex-col min-w-0">
                         <span className="text-[11px] font-medium truncate">{model.name}</span>
-                        <span className="text-[9px] text-white/30 truncate leading-tight mt-0.5">
-                          {model.provider} • Formats: {model.formats.join(', ').toUpperCase()}
+                        <span className="text-[10px] text-white/30 truncate leading-tight mt-0.5">
+                          {model.provider} · Formats: {model.formats.join(', ').toUpperCase()}
                         </span>
                       </div>
                     </div>
@@ -205,11 +228,13 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           <button
             onClick={() => setIsModeDropdownOpen(!isModeDropdownOpen)}
             type="button"
+            aria-expanded={isModeDropdownOpen}
+            aria-haspopup="listbox"
             className="w-full flex items-center justify-between bg-[#1A1A1A] border border-white/10 hover:border-white/20 active:bg-[#151515] rounded-2xl p-3 text-left transition-all cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="h-9 w-9 rounded-xl flex items-center justify-center font-bold text-xs uppercase shrink-0 bg-gradient-to-tr from-amber-500/20 to-rose-500/20 text-amber-300 border border-amber-500/15">
-                {React.createElement((Icons as any)[currentModeObj.iconName] || Icons.HelpCircle, { className: "h-4.5 w-4.5" })}
+                <IconComponent className="h-4.5 w-4.5" />
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="text-xs font-semibold text-white truncate animate-fade-in">
@@ -225,11 +250,10 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
 
           {isModeDropdownOpen && (
             <div className="absolute left-0 right-0 mt-1.5 z-30 bg-[#161616] border border-white/10 rounded-2xl shadow-2xl p-2 flex flex-col gap-1.5 max-h-[250px] overflow-hidden">
-              {/* Scrollable list of Modes */}
               <div className="overflow-y-auto flex-1 scrollbar-hide flex flex-col gap-1">
                 {NARRATOR_MODES.map((mode) => {
                   const isSelected = narratorMode === mode.id;
-                  const IconComponent = (Icons as any)[mode.iconName] || Icons.HelpCircle;
+                  const ModeIcon = getIconComponent(mode.iconName);
                   return (
                     <button
                       key={mode.id}
@@ -246,7 +270,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                           ? 'bg-gradient-to-tr from-amber-500/20 to-rose-500/20 text-amber-300 border border-amber-500/15'
                           : 'bg-white/5 text-white/40 border border-white/5'
                       }`}>
-                        {React.createElement(IconComponent, { className: "h-4 w-4" })}
+                        <ModeIcon className="h-4 w-4" />
                       </div>
                       <div className="flex-grow min-w-0">
                         <div className="flex items-center justify-between">
@@ -257,7 +281,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                             </div>
                           )}
                         </div>
-                        <span className="text-[9px] text-white/30 block mt-0.5 leading-snug">
+                        <span className="text-[10px] text-white/30 block mt-0.5 leading-snug">
                           {mode.description}
                         </span>
                       </div>
@@ -279,6 +303,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           <button
             onClick={() => setIsVoiceDropdownOpen(!isVoiceDropdownOpen)}
             type="button"
+            aria-expanded={isVoiceDropdownOpen}
+            aria-haspopup="listbox"
             className="w-full flex items-center justify-between bg-[#1A1A1A] border border-white/10 hover:border-white/20 active:bg-[#151515] rounded-2xl p-3 text-left transition-all cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -294,7 +320,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                   {currentVoiceObj.name}
                 </span>
                 <span className="text-[10px] text-white/40 truncate">
-                  {currentVoiceObj.id.includes('b') ? 'British Accent' : 'American Accent'} • {currentVoiceObj.id.includes('f_') || currentVoiceObj.name.toLowerCase().includes('female') ? 'Female Vocal' : 'Male Vocal'}
+                  {currentVoiceObj.id.includes('b') ? 'British Accent' : 'American Accent'} · {currentVoiceObj.id.includes('f_') || currentVoiceObj.name.toLowerCase().includes('female') ? 'Female Vocal' : 'Male Vocal'}
                 </span>
               </div>
             </div>
@@ -303,7 +329,6 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           
           {isVoiceDropdownOpen && (
             <div className="absolute left-0 right-0 mt-1.5 z-30 bg-[#161616] border border-white/10 rounded-2xl shadow-2xl p-2 flex flex-col gap-1.5 max-h-[250px] overflow-hidden">
-              {/* Scrollable list */}
               <div className="overflow-y-auto flex-1 max-h-[230px] scrollbar-hide flex flex-col gap-1">
                 {selectedModel.voices.map((v) => {
                   const isSelected = voice === v.id;
@@ -333,8 +358,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                         </div>
                         <div className="flex flex-col min-w-0">
                           <span className="text-[11px] font-medium truncate">{v.name}</span>
-                          <span className="text-[9px] text-white/30 truncate">
-                            {isBritish ? 'UK' : 'US'} • {isFemale ? 'Female' : 'Male'}
+                          <span className="text-[10px] text-white/30 truncate">
+                            {isBritish ? 'UK' : 'US'} · {isFemale ? 'Female' : 'Male'}
                           </span>
                         </div>
                       </div>
@@ -356,12 +381,14 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
       <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/5">
         {/* Output Format */}
         <div className="flex flex-col relative" ref={formatDropdownRef}>
-          <label className="block text-[9px] uppercase tracking-widest text-white/40 mb-1.5">
+          <label className="block text-[10px] uppercase tracking-widest text-white/40 mb-1.5">
             Format
           </label>
           <button
             onClick={() => setIsFormatDropdownOpen(!isFormatDropdownOpen)}
             type="button"
+            aria-expanded={isFormatDropdownOpen}
+            aria-haspopup="listbox"
             className="w-full flex items-center justify-between bg-[#1A1A1A] border border-white/10 hover:border-white/20 rounded-xl px-3 py-2 text-xs text-white/80 transition-all cursor-pointer text-left"
           >
             <span className="truncate">{format}</span>
@@ -395,13 +422,15 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
 
         {/* Sample Rate */}
         <div className="flex flex-col relative" ref={sampleRateDropdownRef}>
-          <label className="block text-[9px] uppercase tracking-widest text-white/40 mb-1.5">
+          <label className="block text-[10px] uppercase tracking-widest text-white/40 mb-1.5">
             Sample Rate
           </label>
           <button
             onClick={() => setIsSampleRateDropdownOpen(!isSampleRateDropdownOpen)}
             type="button"
             disabled={selectedModel.sampleRates.length === 0}
+            aria-expanded={isSampleRateDropdownOpen}
+            aria-haspopup="listbox"
             className="w-full flex items-center justify-between bg-[#1A1A1A] border border-white/10 hover:border-white/20 rounded-xl px-3 py-2 text-xs text-white/80 disabled:opacity-40 transition-all cursor-pointer text-left"
           >
             <span className="truncate">{sampleRate || 'Not Supported'}</span>
@@ -440,7 +469,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           <span className="flex items-center gap-1.5">
             Tempo Scale
             {!selectedModel.supportsSpeed && (
-              <span className="text-[9px] font-mono text-amber-400/80 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
+              <span className="text-[10px] font-mono text-amber-400/80 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
                 Instruction Mode
               </span>
             )}
@@ -451,9 +480,9 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           <input
             type="range"
             min="0.25"
-            max="4.00"
+            max="2.00"
             step="0.05"
-            value={speed}
+            value={Math.min(speed, 2.0)}
             onChange={(e) => setSpeed(parseFloat(e.target.value))}
             className="w-full h-1 bg-white/10 rounded-full appearance-none cursor-pointer accent-white"
           />
@@ -467,12 +496,12 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
             <MessageSquareDot className="h-3.5 w-3.5 text-white/50" />
             Vocal Customization
             {!selectedModel.supportsInstructions && (
-              <span className="text-[9px] font-mono text-white/30 bg-white/5 px-1.5 py-0.5 rounded border border-white/5">
+              <span className="text-[10px] font-mono text-white/30 bg-white/5 px-1.5 py-0.5 rounded border border-white/5">
                 Model Unsupported
               </span>
             )}
           </span>
-          <span className="font-mono text-[9px] text-white/30">{instructions.length}/200</span>
+          <span className="font-mono text-[10px] text-white/30">{instructions.length}/200</span>
         </label>
         <textarea
           value={instructions}
@@ -485,7 +514,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
           }
           className="w-full h-15 px-4 py-2.5 bg-[#1A1A1A] border border-white/10 text-white/80 text-xs rounded-xl focus:outline-none focus:border-white/20 resize-none leading-relaxed placeholder:text-white/20 disabled:opacity-40 disabled:cursor-not-allowed scrollbar-hide"
         />
-        <div className="text-[9px] text-white/25 mt-1.5 leading-tight">
+        <div className="text-[10px] text-white/25 mt-1.5 leading-tight">
           {selectedModel.supportsInstructions
             ? "Configure emotional color, pacing overlays, or custom pronunciation context to guide vocal generation."
             : "Instructions parameter is omitted for models that only support pure text input."}
@@ -496,7 +525,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
       <div className="pt-3.5 border-t border-white/5 flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/40 font-bold">
           <span>Delivery Tuning</span>
-          <span className="font-mono text-[9px] text-white/30">{adjustments.length} Active</span>
+          <span className="font-mono text-[10px] text-white/30">{adjustments.length} Active</span>
         </div>
         
         {adjustments.length > 0 ? (
@@ -522,7 +551,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
             <button
               type="button"
               onClick={() => setAdjustments([])}
-              className="mt-1.5 text-left text-[9px] uppercase tracking-widest font-bold text-white/40 hover:text-rose-400 transition-colors cursor-pointer"
+              className="mt-1.5 text-left text-[10px] uppercase tracking-widest font-bold text-white/40 hover:text-rose-400 transition-colors cursor-pointer"
             >
               Clear All Tunings
             </button>
@@ -536,4 +565,3 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
     </div>
   );
 };
-

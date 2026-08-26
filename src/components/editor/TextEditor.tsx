@@ -4,11 +4,10 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Copy, ClipboardPaste, BookOpen, Edit3, Trash2, PenTool, Loader2, Sparkles, AlertTriangle, ArrowRight, X } from 'lucide-react';
+import { Copy, ClipboardPaste, BookOpen, Edit3, Trash2, Sparkles, X } from 'lucide-react';
 import { useToast } from '../ui/Toast';
-import { Adjustment, ApiConfig } from '../../types';
+import { Adjustment } from '../../types';
 import { recalculateAdjustments } from '../../utils/adjustmentTracker';
-import { OpenRouterTextService } from '../../services/openrouter/textGeneration';
 
 interface TextEditorProps {
   text: string;
@@ -18,17 +17,7 @@ interface TextEditorProps {
   maxChars?: number;
   adjustments: Adjustment[];
   setAdjustments: (adjustments: Adjustment[] | ((prev: Adjustment[]) => Adjustment[])) => void;
-  apiConfig?: ApiConfig;
-  setActiveTab?: (tab: string) => void;
 }
-
-const QUICK_PRESETS = [
-  { label: 'Tech Commercial', prompt: 'Write a high-energy 30-second commercial script introducing a revolutionary noise-canceling headphone line.', category: 'Commercial' },
-  { label: 'Nature Documentary', prompt: 'Write an atmospheric documentary voiceover script about the hidden life of ancient redwood forests.', category: 'Documentary' },
-  { label: 'Podcast Intro', prompt: 'Write a warm, welcoming intro script for a weekly technology and design podcast called Creative Horizons.', category: 'Conversational' },
-  { label: 'Audiobook Scene', prompt: 'Write an intriguing chapter opening scene for a mystery suspense audiobook set in a foggy coastal town.', category: 'Storytelling' },
-  { label: 'Motivational Speech', prompt: 'Write an inspiring motivational voiceover about resilience, continuous learning, and mastering one\'s craft.', category: 'Motivational' },
-];
 
 export const TextEditor: React.FC<TextEditorProps> = ({
   text,
@@ -38,19 +27,10 @@ export const TextEditor: React.FC<TextEditorProps> = ({
   maxChars = 50000,
   adjustments,
   setAdjustments,
-  apiConfig,
-  setActiveTab
 }) => {
   const { showToast } = useToast();
   const [activeTab, setActiveTabState] = useState<'edit' | 'tune'>('edit');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // Script Assistant Modal State
-  const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
-  const [scriptPrompt, setScriptPrompt] = useState('');
-  const [scriptStyle, setScriptStyle] = useState('Commercial');
-  const [scriptLength, setScriptLength] = useState<'short' | 'medium' | 'long' | 'full_50k'>('medium');
-  const [isWritingScript, setIsWritingScript] = useState(false);
 
   // Popover state for delivery tuning
   const [editingAdjustment, setEditingAdjustment] = useState<Partial<Adjustment> | null>(null);
@@ -97,45 +77,6 @@ export const TextEditor: React.FC<TextEditorProps> = ({
       }
     } catch {
       showToast('error', 'Paste blocked', 'Clipboard permission is required to paste directly.');
-    }
-  };
-
-  const handleGenerateScriptWithAI = async () => {
-    if (!scriptPrompt.trim()) {
-      showToast('warning', 'Topic required', 'Please describe the topic or script you want to write.');
-      return;
-    }
-
-    const key = apiConfig?.textApiKey || apiConfig?.apiKey;
-    if (!key) {
-      showToast('warning', 'API key required', 'Please set an OpenRouter API key in the API tab to write scripts.');
-      if (setActiveTab) {
-        setActiveTab('api');
-      }
-      return;
-    }
-
-    const modelId = apiConfig?.textModelId || 'google/gemini-2.5-flash:free';
-
-    setIsWritingScript(true);
-    try {
-      const generated = await OpenRouterTextService.generateScript({
-        topicPrompt: scriptPrompt,
-        styleCategory: scriptStyle,
-        lengthTarget: scriptLength,
-        modelId,
-        apiKey: key,
-      });
-
-      setText(generated);
-      setAdjustments([]);
-      setIsScriptModalOpen(false);
-      setScriptPrompt('');
-      showToast('success', 'Script created', 'Your manuscript has been drafted and loaded into the editor.');
-    } catch (err: any) {
-      showToast('error', 'Script writing failed', err.message || 'Could not generate script text.');
-    } finally {
-      setIsWritingScript(false);
     }
   };
 
@@ -328,17 +269,6 @@ export const TextEditor: React.FC<TextEditorProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Script Writer Launcher */}
-          <button
-            onClick={() => setIsScriptModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 border border-white/10 text-emerald-400 transition-all cursor-pointer shadow-sm hover:scale-105"
-            title="Write script automatically"
-          >
-            <PenTool className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Draft Script</span>
-          </button>
-
-          {/* Paste */}
           <button
             onClick={handlePaste}
             className="text-white/30 hover:text-white transition-colors cursor-pointer"
@@ -347,7 +277,6 @@ export const TextEditor: React.FC<TextEditorProps> = ({
             <ClipboardPaste className="h-4.5 w-4.5" />
           </button>
 
-          {/* Copy */}
           <button
             onClick={handleCopy}
             className="text-white/30 hover:text-white transition-colors cursor-pointer"
@@ -445,154 +374,6 @@ export const TextEditor: React.FC<TextEditorProps> = ({
           </button>
         )}
       </div>
-
-      {/* Script Assistant Modal */}
-      {isScriptModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="glass rounded-3xl max-w-xl w-full p-6 md:p-8 border border-white/10 shadow-2xl flex flex-col gap-6 relative">
-            <div className="flex items-center justify-between border-b border-white/5 pb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl">
-                  <PenTool className="h-5 w-5 text-emerald-400" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-white">Script Writer</h3>
-                  <p className="text-xs text-white/40 mt-0.5">Draft scripts using OpenRouter's free models.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsScriptModalOpen(false)}
-                className="p-1.5 text-white/40 hover:text-white rounded-lg transition-colors"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Topic Input */}
-            <div className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-white/70 uppercase tracking-wider">
-                Topic or Story Idea
-              </label>
-              <textarea
-                value={scriptPrompt}
-                onChange={(e) => setScriptPrompt(e.target.value)}
-                placeholder="Describe your script topic (e.g., A 30-second promo for an eco-friendly espresso machine emphasizing speed and aroma)..."
-                rows={3}
-                className="w-full p-3 bg-[#1A1A1A] border border-white/10 text-white placeholder:text-white/20 rounded-xl text-xs focus:border-white/20 focus:outline-none resize-none"
-              />
-            </div>
-
-            {/* Quick Presets */}
-            <div className="flex flex-col gap-2">
-              <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
-                Quick Prompts
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_PRESETS.map((p, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setScriptPrompt(p.prompt);
-                      setScriptStyle(p.category);
-                    }}
-                    className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-white/70 hover:text-white text-xs rounded-xl border border-white/5 transition-all text-left cursor-pointer"
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Options Row */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
-                  Style / Genre
-                </label>
-                <select
-                  value={scriptStyle}
-                  onChange={(e) => setScriptStyle(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 text-white rounded-xl text-xs font-semibold focus:outline-none"
-                >
-                  <option value="Commercial">Commercial Ad</option>
-                  <option value="Documentary">Documentary</option>
-                  <option value="Storytelling">Storytelling</option>
-                  <option value="Conversational">Conversational Podcast</option>
-                  <option value="Motivational">Motivational</option>
-                  <option value="Educational">Educational</option>
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
-                  Script Length
-                </label>
-                <select
-                  value={scriptLength}
-                  onChange={(e) => setScriptLength(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 text-white rounded-xl text-xs font-semibold focus:outline-none"
-                >
-                  <option value="short">Short Promo (~100 words)</option>
-                  <option value="medium">Standard (~300 words)</option>
-                  <option value="long">Extended Narration (~1,000 words)</option>
-                  <option value="full_50k">Full Manuscript (Up to 50,000 Chars)</option>
-                </select>
-              </div>
-            </div>
-
-            {/* API Warning if no key */}
-            {!apiConfig?.textApiKey && !apiConfig?.apiKey && (
-              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-400 flex-shrink-0" />
-                  <span className="text-xs text-amber-200">An OpenRouter API key is required to draft scripts.</span>
-                </div>
-                {setActiveTab && (
-                  <button
-                    onClick={() => {
-                      setIsScriptModalOpen(false);
-                      setActiveTab('api');
-                    }}
-                    className="text-xs font-bold text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    Configure Key <ArrowRight className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-white/5">
-              <button
-                type="button"
-                onClick={() => setIsScriptModalOpen(false)}
-                className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white/70 text-xs font-semibold rounded-xl transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleGenerateScriptWithAI}
-                disabled={isWritingScript || !scriptPrompt.trim()}
-                className="btn-primary px-5 py-2 text-xs font-semibold rounded-xl flex items-center gap-2 disabled:opacity-40 transition-all cursor-pointer"
-              >
-                {isWritingScript ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Writing Script...</span>
-                  </>
-                ) : (
-                  <>
-                    <PenTool className="h-4 w-4" />
-                    <span>Draft Script</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Popover Modal for Delivery Tuning */}
       {isPopoverOpen && editingAdjustment && (

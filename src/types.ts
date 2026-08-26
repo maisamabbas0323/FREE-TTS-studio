@@ -12,7 +12,27 @@ export type NarratorMode =
   | 'news'
   | 'commercial'
   | 'audiobook'
-  | 'conversational';
+  | 'conversational'
+  | 'cinematic'
+  | 'podcast'
+  | 'educational'
+  | 'calm'
+  | 'professional'
+  | 'corporate'
+  | 'inspirational'
+  | 'dramatic'
+  | 'mystery'
+  | 'suspense'
+  | 'horror'
+  | 'fantasy'
+  | 'children'
+  | 'meditation'
+  | 'historical'
+  | 'sports'
+  | 'advertising'
+  | 'newsanchor'
+  | 'character'
+  | 'energetic';
 
 export interface AppSettings {
   theme: ThemeType;
@@ -27,20 +47,6 @@ export interface ApiConfig {
   apiKey: string;
   selectedModelId: string;
   connectionState: 'not_configured' | 'checking' | 'connected' | 'invalid_key' | 'network_error' | 'provider_error';
-  
-  // Separate Text Generation API settings
-  textApiKey?: string;
-  textModelId?: string;
-  textConnectionState?: 'not_configured' | 'checking' | 'connected' | 'invalid_key' | 'network_error' | 'provider_error';
-  useSameKeyForText?: boolean;
-}
-
-export interface TextModelCapability {
-  id: string;
-  name: string;
-  provider: string;
-  description: string;
-  isFree: boolean;
 }
 
 export interface Adjustment {
@@ -50,9 +56,9 @@ export interface Adjustment {
   endChar: number;
   pronunciation?: string;
   emphasis?: 'none' | 'light' | 'medium' | 'strong';
-  pauseBefore?: number; // in seconds
-  pauseAfter?: number;  // in seconds
-  speed?: number;       // rate (e.g. 0.5 - 2.0)
+  pauseBefore?: number;
+  pauseAfter?: number;
+  speed?: number;
   customInstruction?: string;
 }
 
@@ -69,9 +75,9 @@ export interface HistoryItem {
   narratorMode?: NarratorMode;
   instructions?: string;
   timestamp: number;
-  duration?: number; // in seconds
-  audioUrl?: string; // transient in-memory URL
-  fileSize?: string; // e.g. "1.2 MB"
+  duration?: number;
+  audioUrl?: string;
+  fileSize?: string;
   adjustments?: Adjustment[];
   metadataSummary?: string;
 }

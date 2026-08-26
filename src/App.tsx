@@ -3,26 +3,27 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useCallback, useTransition } from 'react';
+import { useState, useEffect, useCallback, useTransition, useRef } from 'react';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { Navbar } from './components/layout/Navbar';
 import { Studio } from './pages/Studio';
 import { History } from './pages/History';
 import { GeneratedAudio } from './pages/GeneratedAudio';
-import { ApiConfiguration } from './pages/ApiConfiguration';
-import { Settings } from './pages/Settings';
 import { ToastProvider, useToast } from './components/ui/Toast';
+import { Onboarding } from './components/ui/Onboarding';
+import { GenerationProgress } from './components/tts/GenerationProgress';
 import { AVAILABLE_MODELS, getModelCapability } from './services/openrouter/capabilities';
 import { OpenRouterTTSService } from './services/openrouter/openrouterTTS';
 import { buildTTSRequest } from './services/openrouter/requestBuilder';
 import { ApiConfig, AppSettings, HistoryItem, ModelCapability, Adjustment, NarratorMode, TTSStudioConfig } from './types';
+import { Settings } from './pages/Settings';
 
 function AppContent() {
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<string>('studio');
   const [isPending, startTransition] = useTransition();
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
-  // 1. Storage & Preferences
   const [settings, setSettings] = useLocalStorage<AppSettings>('tts_settings', {
     theme: 'dark',
     defaultPlaybackSpeed: 1.0,
@@ -33,24 +34,21 @@ function AppContent() {
   });
 
   const [apiConfig, setApiConfig] = useLocalStorage<ApiConfig>('tts_api_config', {
-    apiKey: '',
-    selectedModelId: 'hexgrad/kokoro-82m',
-    connectionState: 'not_configured',
-    textApiKey: '',
-    textModelId: 'google/gemini-2.5-flash:free',
-    textConnectionState: 'not_configured',
-    useSameKeyForText: true,
+    apiKey: 'proxy',
+    selectedModelId: 'deepgram/flux-tts:free',
+    connectionState: 'connected',
   });
 
   const [history, setHistory] = useLocalStorage<HistoryItem[]>('tts_history', []);
   const [draft, setDraft] = useLocalStorage<string>('tts_draft', '');
   const [adjustments, setAdjustments] = useLocalStorage<Adjustment[]>('tts_adjustments', []);
 
-  // 2. Transient Session-Level States
   const [sessionAudioCache, setSessionAudioCache] = useState<Record<string, string>>({});
+  const prevCacheRef = useRef<Record<string, string>>({});
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [generationChunk, setGenerationChunk] = useState<{ current: number; total: number }>({ current: 0, total: 0 });
+  const [showSuccess, setShowSuccess] = useState(false);
 
-  // Studio Controller parameters
   const [text, setText] = useState<string>(draft);
   const [selectedModel, setSelectedModel] = useState<ModelCapability>(
     getModelCapability(apiConfig.selectedModelId)
@@ -63,24 +61,54 @@ function AppContent() {
   const [speed, setSpeed] = useState<number>(1.0);
   const [instructions, setInstructions] = useState<string>('');
 
-  // Player & Stale state tracking
   const [activeAudioUrl, setActiveAudioUrl] = useState<string | null>(null);
   const [activeAudioMetadata, setActiveAudioMetadata] = useState<string>('');
   const [lastGeneratedConfig, setLastGeneratedConfig] = useState<TTSStudioConfig | null>(null);
 
-  // Auto-save draft text changes
+  // Startup health check — ping the Edge Function to verify connectivity
   useEffect(() => {
-    setDraft(text);
+    const healthCheck = async () => {
+      try {
+        const resp = await fetch(
+          'https://xkcttmfivzwjkhinnkzs.supabase.co/functions/v1/openrouter-proxy',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+        );
+        // Any response (even 400) means the server is reachable
+        setApiConfig((prev) => ({ ...prev, connectionState: 'connected' }));
+      } catch {
+        setApiConfig((prev) => ({ ...prev, connectionState: 'network_error' }));
+      }
+    };
+    healthCheck();
+  }, [setApiConfig]);
+
+  // First-run onboarding check
+  useEffect(() => {
+    const hasVisited = localStorage.getItem('tts_onboarded');
+    if (!hasVisited) {
+      setShowOnboarding(true);
+    }
+  }, []);
+
+  const handleOnboardingClose = useCallback(() => {
+    setShowOnboarding(false);
+    localStorage.setItem('tts_onboarded', '1');
+  }, []);
+
+  // Debounced draft auto-save
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDraft(text);
+    }, 300);
+    return () => clearTimeout(timer);
   }, [text, setDraft]);
 
-  // Clean adjustments if text is completely cleared
   useEffect(() => {
     if (!text) {
       setAdjustments([]);
     }
   }, [text, setAdjustments]);
 
-  // Apply theme classes
   useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
@@ -93,7 +121,6 @@ function AppContent() {
     }
   }, [settings.theme]);
 
-  // Remember last config on mount
   useEffect(() => {
     if (settings.rememberLastConfig && history.length > 0) {
       const last = history[0];
@@ -116,18 +143,22 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync API config model ID
   useEffect(() => {
     setApiConfig((prev) => ({ ...prev, selectedModelId: selectedModel.id }));
   }, [selectedModel, setApiConfig]);
 
-  // Revoke object URLs on unmount
+  // Only revoke URLs that were removed from the cache
   useEffect(() => {
-    return () => {
-      (Object.values(sessionAudioCache) as string[]).forEach((url) => {
-        URL.revokeObjectURL(url);
-      });
-    };
+    const prevKeys = Object.keys(prevCacheRef.current);
+    const currKeys = Object.keys(sessionAudioCache);
+
+    for (const key of prevKeys) {
+      if (!sessionAudioCache[key]) {
+        URL.revokeObjectURL(prevCacheRef.current[key]);
+      }
+    }
+
+    prevCacheRef.current = { ...sessionAudioCache };
   }, [sessionAudioCache]);
 
   const currentStudioConfig: TTSStudioConfig = {
@@ -143,48 +174,41 @@ function AppContent() {
     sampleRate
   };
 
+  const computeStaleHash = (cfg: TTSStudioConfig) => JSON.stringify({
+    text: cfg.text,
+    voice: cfg.voice,
+    language: cfg.language,
+    narratorMode: cfg.narratorMode,
+    speed: cfg.speed,
+    instructions: cfg.instructions,
+    format: cfg.format,
+    sampleRate: cfg.sampleRate,
+    modelId: cfg.selectedModel.id,
+    adjustments: cfg.adjustments.map(a => ({
+      pronunciation: a.pronunciation,
+      emphasis: a.emphasis,
+      pauseBefore: a.pauseBefore,
+      pauseAfter: a.pauseAfter,
+      speed: a.speed,
+      customInstruction: a.customInstruction,
+      text: a.selectedText
+    }))
+  });
+
   const isStale = !!(
     activeAudioUrl &&
     lastGeneratedConfig &&
-    JSON.stringify({
-      text: currentStudioConfig.text,
-      voice: currentStudioConfig.voice,
-      language: currentStudioConfig.language,
-      narratorMode: currentStudioConfig.narratorMode,
-      speed: currentStudioConfig.speed,
-      instructions: currentStudioConfig.instructions,
-      format: currentStudioConfig.format,
-      sampleRate: currentStudioConfig.sampleRate,
-      modelId: currentStudioConfig.selectedModel.id,
-      adjCount: currentStudioConfig.adjustments.length
-    }) !== JSON.stringify({
-      text: lastGeneratedConfig.text,
-      voice: lastGeneratedConfig.voice,
-      language: lastGeneratedConfig.language,
-      narratorMode: lastGeneratedConfig.narratorMode,
-      speed: lastGeneratedConfig.speed,
-      instructions: lastGeneratedConfig.instructions,
-      format: lastGeneratedConfig.format,
-      sampleRate: lastGeneratedConfig.sampleRate,
-      modelId: lastGeneratedConfig.selectedModel.id,
-      adjCount: lastGeneratedConfig.adjustments.length
-    })
+    computeStaleHash(currentStudioConfig) !== computeStaleHash(lastGeneratedConfig)
   );
 
-  // 3. Main Speech Synthesis Handler
   const handleGenerate = async () => {
-    if (!apiConfig.apiKey) {
-      showToast('error', 'API Key Missing', 'Please navigate to API Configuration and enter your OpenRouter Key.');
-      setActiveTab('api');
-      return;
-    }
-
     if (!text.trim()) {
       showToast('warning', 'Script is empty', 'Please type or paste some text script to synthesize speech.');
       return;
     }
 
     setIsGenerating(true);
+    setGenerationChunk({ current: 0, total: 0 });
     showToast('info', 'Synthesizing speech', 'Building real TTS request with current parameters. Please wait...');
 
     try {
@@ -204,12 +228,10 @@ function AppContent() {
       const builtRequest = buildTTSRequest(activeConfig);
 
       const result = await OpenRouterTTSService.generateSpeech(
-        apiConfig.apiKey,
+        '',
         builtRequest.body,
         (current, total) => {
-          if (total > 1) {
-            showToast('info', 'Synthesizing script', `Processing chunk ${current} of ${total}...`);
-          }
+          setGenerationChunk({ current, total });
         }
       );
 
@@ -241,16 +263,20 @@ function AppContent() {
       setActiveAudioMetadata(builtRequest.metadataSummary);
       setLastGeneratedConfig(activeConfig);
 
-      if (apiConfig.connectionState !== 'connected') {
-        setApiConfig((prev) => ({ ...prev, connectionState: 'connected' }));
-      }
+      setApiConfig((prev) => ({ ...prev, connectionState: 'connected' }));
+
+      // Show success celebration
+      setShowSuccess(true);
+      setTimeout(() => setShowSuccess(false), 1500);
 
       showToast('success', 'Synthesis successful', `Generated ${result.size} track: ${builtRequest.metadataSummary}`);
-    } catch (error: any) {
-      console.error(error);
-      showToast('error', 'Synthesis failed', error.message || 'An error occurred during speech generation.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'An error occurred during speech generation.';
+      setApiConfig((prev) => ({ ...prev, connectionState: 'network_error' }));
+      showToast('error', 'Synthesis failed', message);
     } finally {
       setIsGenerating(false);
+      setGenerationChunk({ current: 0, total: 0 });
     }
   };
 
@@ -315,14 +341,6 @@ function AppContent() {
     setDraft('');
   }, [setDraft]);
 
-  const handleClearAPI = useCallback(() => {
-    setApiConfig({
-      apiKey: '',
-      selectedModelId: apiConfig.selectedModelId,
-      connectionState: 'not_configured',
-    });
-  }, [apiConfig.selectedModelId, setApiConfig]);
-
   const handleSetActiveTabTransition = (tab: string) => {
     startTransition(() => {
       setActiveTab(tab);
@@ -331,6 +349,8 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-[#08090B] text-neutral-200 font-sans selection:bg-indigo-500/30 selection:text-white pb-16 md:pb-0 md:pl-[110px] flex flex-col justify-start">
+      <Onboarding isOpen={showOnboarding} onClose={handleOnboardingClose} />
+
       <Navbar
         activeTab={activeTab}
         setActiveTab={handleSetActiveTabTransition}
@@ -339,75 +359,77 @@ function AppContent() {
       />
 
       <main className="flex-grow w-full relative z-10">
-        {activeTab === 'studio' && (
-          <Studio
-            text={text}
-            setText={setText}
-            selectedModel={selectedModel}
-            setSelectedModel={setSelectedModel}
-            voice={voice}
-            setVoice={setVoice}
-            language={language}
-            setLanguage={setLanguage}
-            narratorMode={narratorMode}
-            setNarratorMode={setNarratorMode}
-            format={format}
-            setFormat={setFormat}
-            sampleRate={sampleRate}
-            setSampleRate={setSampleRate}
-            speed={speed}
-            setSpeed={setSpeed}
-            instructions={instructions}
-            setInstructions={setInstructions}
-            isGenerating={isGenerating}
-            onGenerate={handleGenerate}
-            activeAudioUrl={activeAudioUrl}
-            activeAudioMetadata={activeAudioMetadata}
-            isStale={isStale}
-            onClearActiveAudio={handleClearActiveAudio}
-            apiConfig={apiConfig}
-            setActiveTab={handleSetActiveTabTransition}
-            settings={settings}
-            adjustments={adjustments}
-            setAdjustments={setAdjustments}
-          />
-        )}
+        <GenerationProgress
+          isGenerating={isGenerating}
+          currentChunk={generationChunk.current}
+          totalChunks={generationChunk.total}
+        />
 
-        {activeTab === 'history' && (
-          <History
-            history={history}
-            setHistory={setHistory}
-            sessionAudioCache={sessionAudioCache}
-            onPlayInPlayer={handlePlayInPlayer}
-            onLoadToStudio={handleLoadToStudio}
-          />
-        )}
+        <div className={`${isPending ? 'opacity-60 pointer-events-none' : ''} ${showSuccess ? 'celebrate-pulse rounded-3xl' : ''}`}>
+          <div className="page-enter" key={activeTab}>
+            {activeTab === 'studio' && (
+              <Studio
+                text={text}
+                setText={setText}
+                selectedModel={selectedModel}
+                setSelectedModel={setSelectedModel}
+                voice={voice}
+                setVoice={setVoice}
+                language={language}
+                setLanguage={setLanguage}
+                narratorMode={narratorMode}
+                setNarratorMode={setNarratorMode}
+                format={format}
+                setFormat={setFormat}
+                sampleRate={sampleRate}
+                setSampleRate={setSampleRate}
+                speed={speed}
+                setSpeed={setSpeed}
+                instructions={instructions}
+                setInstructions={setInstructions}
+                isGenerating={isGenerating}
+                onGenerate={handleGenerate}
+                activeAudioUrl={activeAudioUrl}
+                activeAudioMetadata={activeAudioMetadata}
+                isStale={isStale}
+                onClearActiveAudio={handleClearActiveAudio}
+                apiConfig={apiConfig}
+                setActiveTab={handleSetActiveTabTransition}
+                settings={settings}
+                adjustments={adjustments}
+                setAdjustments={setAdjustments}
+              />
+            )}
 
-        {activeTab === 'audio' && (
-          <GeneratedAudio
-            history={history}
-            sessionAudioCache={sessionAudioCache}
-            onPlayInPlayer={handlePlayInPlayer}
-            onRemoveFromCache={handleRemoveFromCache}
-          />
-        )}
+            {activeTab === 'history' && (
+              <History
+                history={history}
+                setHistory={setHistory}
+                sessionAudioCache={sessionAudioCache}
+                onPlayInPlayer={handlePlayInPlayer}
+                onLoadToStudio={handleLoadToStudio}
+              />
+            )}
 
-        {activeTab === 'api' && (
-          <ApiConfiguration
-            apiConfig={apiConfig}
-            setApiConfig={setApiConfig}
-          />
-        )}
+            {activeTab === 'audio' && (
+              <GeneratedAudio
+                history={history}
+                sessionAudioCache={sessionAudioCache}
+                onPlayInPlayer={handlePlayInPlayer}
+                onRemoveFromCache={handleRemoveFromCache}
+              />
+            )}
 
-        {activeTab === 'settings' && (
-          <Settings
-            settings={settings}
-            setSettings={setSettings}
-            onClearHistory={handleClearHistory}
-            onClearDraft={handleClearDraft}
-            onClearAPI={handleClearAPI}
-          />
-        )}
+            {activeTab === 'settings' && (
+              <Settings
+                settings={settings}
+                setSettings={setSettings}
+                onClearHistory={handleClearHistory}
+                onClearDraft={handleClearDraft}
+              />
+            )}
+          </div>
+        </div>
       </main>
     </div>
   );

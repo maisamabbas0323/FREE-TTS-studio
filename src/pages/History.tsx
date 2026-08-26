@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Search, Clock, Trash2, ArrowUpRight, Play, RefreshCw, AudioWaveform } from 'lucide-react';
+import { Search, Clock, Trash2, ArrowUpRight, Play, RefreshCw } from 'lucide-react';
 import { HistoryItem } from '../types';
 import { useToast } from '../components/ui/Toast';
 import { humanizeModelName, humanizeVoiceHeader } from '../utils/humanizer';
@@ -12,7 +12,7 @@ import { humanizeModelName, humanizeVoiceHeader } from '../utils/humanizer';
 interface HistoryProps {
   history: HistoryItem[];
   setHistory: (history: HistoryItem[]) => void;
-  sessionAudioCache: Record<string, string>; // Maps history ID to transient object URL
+  sessionAudioCache: Record<string, string>;
   onPlayInPlayer: (audioUrl: string, title: string, metadata: string) => void;
   onLoadToStudio: (item: HistoryItem) => void;
 }
@@ -44,12 +44,10 @@ export const History: React.FC<HistoryProps> = ({
     const date = new Date(timestamp);
     const now = new Date();
     
-    // Check if today
     if (date.toDateString() === now.toDateString()) {
       return `Today, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     }
     
-    // Check if yesterday
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     if (date.toDateString() === yesterday.toDateString()) {
@@ -59,7 +57,6 @@ export const History: React.FC<HistoryProps> = ({
     return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   };
 
-  // Filter history
   const filteredHistory = history.filter((item) =>
     item.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
     item.voice.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -68,7 +65,6 @@ export const History: React.FC<HistoryProps> = ({
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-4xl mx-auto px-4 md:px-6 py-6 md:py-8 pb-24 md:pb-8">
-      {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/5 pb-5">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
@@ -90,7 +86,6 @@ export const History: React.FC<HistoryProps> = ({
         )}
       </div>
 
-      {/* Search and Filters */}
       {history.length > 0 && (
         <div className="relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
@@ -100,11 +95,11 @@ export const History: React.FC<HistoryProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search script texts, speakers, or models..."
             className="w-full pl-11 pr-4 py-3 bg-[#1A1A1A] border border-white/10 text-white placeholder:text-white/20 rounded-xl text-sm focus:outline-none focus:border-white/20 font-mono"
+            aria-label="Search history"
           />
         </div>
       )}
 
-      {/* History List */}
       {filteredHistory.length > 0 ? (
         <div className="flex flex-col gap-4">
           {filteredHistory.map((item) => {
@@ -115,7 +110,6 @@ export const History: React.FC<HistoryProps> = ({
                 onClick={() => onLoadToStudio(item)}
                 className="group relative bg-white/[0.01] hover:bg-white/[0.03] border border-white/5 hover:border-white/10 rounded-2xl p-5 transition-all duration-300 cursor-pointer flex flex-col md:flex-row justify-between gap-4 shadow-md"
               >
-                {/* Left Side (Details) */}
                 <div className="flex-grow min-w-0 pr-4">
                   <div className="flex flex-wrap items-center gap-2 mb-2.5">
                     <span className="text-[10px] bg-indigo-500/5 border border-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded-full font-semibold">
@@ -124,6 +118,11 @@ export const History: React.FC<HistoryProps> = ({
                     <span className="text-[10px] bg-white/5 border border-white/5 text-white/50 px-2 py-0.5 rounded-full font-mono">
                       {humanizeModelName(item.modelName)}
                     </span>
+                    {item.narratorMode && item.narratorMode !== 'neutral' && (
+                      <span className="text-[10px] bg-amber-500/5 text-amber-400 px-2 py-0.5 rounded-full font-mono">
+                        {item.narratorMode}
+                      </span>
+                    )}
                     {item.speed !== 1.0 && (
                       <span className="text-[10px] bg-amber-500/5 text-amber-400 px-2 py-0.5 rounded-full font-mono">
                         {item.speed.toFixed(2)}x
@@ -146,10 +145,8 @@ export const History: React.FC<HistoryProps> = ({
                   )}
                 </div>
 
-                {/* Right Side (Actions) */}
                 <div className="flex md:flex-col items-center justify-end gap-2.5 flex-shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-white/5">
                   <div className="flex items-center gap-2 w-full md:w-auto">
-                    {/* Play if cached */}
                     {cachedUrl ? (
                       <button
                         onClick={(e) => {
@@ -157,12 +154,13 @@ export const History: React.FC<HistoryProps> = ({
                           onPlayInPlayer(
                             cachedUrl,
                             item.text.length > 40 ? `${item.text.substring(0, 40)}...` : item.text,
-                            `${item.voice} • ${humanizeModelName(item.modelName)} • ${item.fileSize || 'Audio'}`
+                            `${item.voice} · ${humanizeModelName(item.modelName)} · ${item.fileSize || 'Audio'}`
                           );
                         }}
                         type="button"
                         className="btn-primary p-2 rounded-xl transition-all shadow-md flex items-center gap-1.5 text-xs font-semibold px-3 py-2 cursor-pointer"
                         title="Play Speech"
+                        aria-label="Play speech audio"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
                         <span>Play</span>
@@ -176,13 +174,13 @@ export const History: React.FC<HistoryProps> = ({
                         type="button"
                         className="p-2 bg-white/5 hover:bg-white/10 text-white/80 border border-white/5 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold px-3 py-2 cursor-pointer"
                         title="Re-synthesize in Studio"
+                        aria-label="Re-synthesize in studio"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
                         <span>Regen</span>
                       </button>
                     )}
 
-                    {/* Load draft */}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -191,16 +189,17 @@ export const History: React.FC<HistoryProps> = ({
                       type="button"
                       className="p-2 text-white/30 hover:text-white hover:bg-white/5 border border-transparent hover:border-white/5 rounded-xl transition-all md:flex hidden cursor-pointer"
                       title="Load Parameter Draft"
+                      aria-label="Load to studio"
                     >
                       <ArrowUpRight className="h-4 w-4" />
                     </button>
 
-                    {/* Delete */}
                     <button
                       onClick={(e) => handleDelete(item.id, e)}
                       type="button"
                       className="p-2 text-white/30 hover:text-rose-400 hover:bg-rose-500/5 rounded-xl transition-colors ml-auto md:ml-0 cursor-pointer"
                       title="Delete log"
+                      aria-label="Delete history item"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -224,9 +223,8 @@ export const History: React.FC<HistoryProps> = ({
         </div>
       )}
 
-      {/* Custom Confirmation Modal */}
       {showClearConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true">
           <div className="glass rounded-3xl max-w-md w-full p-8 border border-white/10 shadow-2xl">
             <h3 className="text-base font-bold text-white uppercase tracking-wider">Wipe Generation History?</h3>
             <p className="text-xs text-white/40 mt-2 leading-relaxed">

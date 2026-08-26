@@ -12,7 +12,7 @@ import { humanizeModelName, humanizeVoiceHeader } from '../utils/humanizer';
 
 interface GeneratedAudioProps {
   history: HistoryItem[];
-  sessionAudioCache: Record<string, string>; // Maps ID to object URL
+  sessionAudioCache: Record<string, string>;
   onPlayInPlayer: (audioUrl: string, title: string, metadata: string) => void;
   onRemoveFromCache: (id: string) => void;
 }
@@ -28,12 +28,11 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
   const [selectedPreset, setSelectedPreset] = useState<ExportPreset>(EXPORT_PRESETS[0]);
   const [isReencoding, setIsReencoding] = useState(false);
 
-  // Filter history to only those items that exist in our active session cache
   const activeAudioItems = history.filter((item) => !!sessionAudioCache[item.id]);
 
   const handleOpenExportModal = (item: HistoryItem) => {
     setExportingTrack(item);
-    setSelectedPreset(EXPORT_PRESETS[0]); // default to original
+    setSelectedPreset(EXPORT_PRESETS[0]);
   };
 
   const handleExecuteExport = async () => {
@@ -53,26 +52,24 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
       const link = document.createElement('a');
       link.href = exportUrl;
       
-      // File extension based on preset format
       const extension = selectedPreset.id === 'original' 
         ? (exportingTrack.format?.toLowerCase() || 'mp3') 
         : 'wav';
         
-      link.download = `sonora-track-${exportingTrack.voice.toLowerCase()}-${selectedPreset.id}-${exportingTrack.id}.${extension}`;
+      link.download = `free-tts-track-${exportingTrack.voice.toLowerCase()}-${selectedPreset.id}-${exportingTrack.id}.${extension}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
 
-      // Clean up temporary object URL
       setTimeout(() => {
         URL.revokeObjectURL(exportUrl);
       }, 100);
 
       showToast('success', 'Export finished', `Successfully re-encoded track as ${selectedPreset.name}!`);
       setExportingTrack(null);
-    } catch (error: any) {
-      console.error(error);
-      showToast('error', 'Export failed', error.message || 'An error occurred during audio re-encoding.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'An error occurred during audio re-encoding.';
+      showToast('error', 'Export failed', message);
     } finally {
       setIsReencoding(false);
     }
@@ -80,7 +77,6 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-4xl mx-auto px-4 md:px-6 py-6 md:py-8 pb-24 md:pb-8">
-      {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/5 pb-5">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
@@ -92,17 +88,15 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
         </div>
       </div>
 
-      {/* Warning note about browser memory */}
       {activeAudioItems.length > 0 && (
         <div className="bg-white/[0.01] border border-white/5 rounded-3xl p-5 flex gap-3 items-start">
           <ShieldAlert className="h-5 w-5 text-indigo-400 flex-shrink-0 mt-0.5" />
-          <p className="text-[11px] text-white/40 leading-relaxed">
+          <p className="text-xs text-white/40 leading-relaxed">
             These files are hosted as in-memory data blobs. If you refresh or close this browser tab, these active audio playbacks will be cleared from browser cache. Make sure to download any files you'd like to preserve!
           </p>
         </div>
       )}
 
-      {/* Grid List of Tracks */}
       {activeAudioItems.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {activeAudioItems.map((item) => {
@@ -112,7 +106,6 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
                 key={item.id}
                 className="surface rounded-3xl p-6 flex flex-col justify-between gap-4 shadow-xl hover:border-white/10 transition-all duration-300 relative group overflow-hidden"
               >
-                {/* Background decorative sound wave pattern */}
                 <div className="absolute right-0 bottom-0 opacity-[0.02] pointer-events-none transform translate-y-2 translate-x-2 text-indigo-400">
                   <Music className="h-24 w-24" />
                 </div>
@@ -127,7 +120,7 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
                         {humanizeVoiceHeader(item.voice)}
                       </h4>
                       <p className="text-[10px] text-white/30 mt-0.5 font-mono">
-                        {item.format} • {item.sampleRate} • {item.fileSize || 'Unknown Size'}
+                        {item.format} · {item.sampleRate} · {item.fileSize || 'Unknown Size'}
                       </p>
                     </div>
                   </div>
@@ -140,6 +133,7 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
                     type="button"
                     className="p-1.5 text-white/30 hover:text-rose-400 hover:bg-rose-500/5 rounded-lg transition-all cursor-pointer"
                     title="Clear from memory"
+                    aria-label="Remove audio from cache"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -149,14 +143,13 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
                   "{item.text}"
                 </p>
 
-                {/* Foot Controls */}
                 <div className="flex items-center gap-2.5 border-t border-white/5 pt-3.5 mt-1 relative z-10">
                   <button
                     onClick={() => {
                       onPlayInPlayer(
                         url,
                         item.text.length > 50 ? `${item.text.substring(0, 50)}...` : item.text,
-                        `${item.voice} • ${humanizeModelName(item.modelName)} • ${item.fileSize || 'Track'}`
+                        `${item.voice} · ${humanizeModelName(item.modelName)} · ${item.fileSize || 'Track'}`
                       );
                     }}
                     type="button"
@@ -170,6 +163,7 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
                     type="button"
                     className="py-2 px-3 bg-white/5 hover:bg-white/10 text-white/80 rounded-xl text-xs font-semibold border border-white/5 transition-all cursor-pointer"
                     title="Export / Download Track"
+                    aria-label="Export audio track"
                   >
                     <Download className="h-3.5 w-3.5" />
                   </button>
@@ -183,29 +177,26 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
           <Music className="h-10 w-10 text-white/10 mb-4 animate-pulse" />
           <h3 className="text-base font-semibold text-white/40">Audio Tape Deck Empty</h3>
           <p className="text-xs text-white/30 mt-1.5 max-w-sm leading-relaxed">
-            There are no generated speech files in your transient active memory session. Head to the **Studio** workspace to generate your first voice track!
+            There are no generated speech files in your transient active memory session. Head to the Studio workspace to generate your first voice track!
           </p>
         </div>
       )}
 
-      {/* Advanced Re-encoding Export Modal */}
       {exportingTrack && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" role="dialog" aria-modal="true">
           <div className="glass rounded-3xl max-w-lg w-full p-6 md:p-8 border border-white/10 shadow-2xl relative flex flex-col gap-5 overflow-hidden">
-            {/* Modal Header */}
             <div>
-              <span className="text-[9px] font-bold text-indigo-400 uppercase tracking-widest bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-full">
+              <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-full">
                 Audio Export Suite
               </span>
               <h3 className="text-base md:text-lg font-extrabold text-white uppercase tracking-wider mt-2.5">
                 Export & Re-encode Track
               </h3>
               <p className="text-xs text-white/40 mt-1 leading-normal line-clamp-1">
-                Voice: <span className="text-white/70 font-semibold">{exportingTrack.voice}</span> • Text: "{exportingTrack.text}"
+                Voice: <span className="text-white/70 font-semibold">{exportingTrack.voice}</span> · Text: "{exportingTrack.text}"
               </p>
             </div>
 
-            {/* Presets List */}
             <div className="flex flex-col gap-3 max-h-[300px] overflow-y-auto pr-1">
               <label className="text-[10px] uppercase tracking-widest text-white/40 font-bold block mb-1">
                 Select Output Format & Quality
@@ -231,7 +222,7 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
                           {preset.name}
                         </span>
                         {preset.sampleRate > 0 && (
-                          <span className="text-[9px] bg-white/5 text-white/50 px-1.5 py-0.5 rounded font-mono">
+                          <span className="text-[10px] bg-white/5 text-white/50 px-1.5 py-0.5 rounded font-mono">
                             {preset.sampleRate / 1000}kHz
                           </span>
                         )}
@@ -250,7 +241,6 @@ export const GeneratedAudio: React.FC<GeneratedAudioProps> = ({
               })}
             </div>
 
-            {/* Export Action Controls */}
             <div className="flex items-center justify-end gap-3 mt-4 pt-4 border-t border-white/5">
               <button
                 onClick={() => !isReencoding && setExportingTrack(null)}

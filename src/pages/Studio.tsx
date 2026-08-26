@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { TextEditor } from '../components/editor/TextEditor';
 import { ConfigPanel } from '../components/configuration/ConfigPanel';
 import { AudioPlayer } from '../components/audio/AudioPlayer';
@@ -77,7 +77,20 @@ export const Studio: React.FC<StudioProps> = ({
 }) => {
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const isConnected = apiConfig.connectionState === 'connected';
-  const isConfiguring = apiConfig.connectionState === 'checking';
+
+  // Cmd/Ctrl+Enter keyboard shortcut to generate
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (!isGenerating && text.trim() && isConnected) {
+          onGenerate();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isGenerating, text, isConnected, onGenerate]);
 
   const builtRequest = buildTTSRequest({
     text,
@@ -91,6 +104,8 @@ export const Studio: React.FC<StudioProps> = ({
     format,
     sampleRate
   });
+
+  const canGenerate = !isGenerating && text.trim() && isConnected;
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-8 pb-24 md:pb-8">
@@ -111,7 +126,6 @@ export const Studio: React.FC<StudioProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Request Inspector Button */}
           <button
             onClick={() => setIsInspectorOpen(true)}
             type="button"
@@ -122,44 +136,29 @@ export const Studio: React.FC<StudioProps> = ({
             <span>Inspect Request</span>
           </button>
 
-          {/* Connection status badge */}
-          <button
-            onClick={() => setActiveTab('api')}
+          <div
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[10px] uppercase tracking-widest font-bold border transition-all ${
               isConnected
-                ? 'bg-emerald-500/5 border-emerald-500/15 text-emerald-400 hover:bg-emerald-500/10'
-                : apiConfig.connectionState === 'not_configured'
-                ? 'bg-amber-500/5 border-amber-500/15 text-amber-400 hover:bg-amber-500/10'
-                : 'bg-rose-500/5 border-rose-500/15 text-rose-400 hover:bg-rose-500/10'
+                ? 'bg-emerald-500/5 border-emerald-500/15 text-emerald-400'
+                : 'bg-rose-500/5 border-rose-500/15 text-rose-400'
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
                 isConnected
                   ? 'bg-emerald-400 animate-pulse'
-                  : isConfiguring
-                  ? 'bg-indigo-400 animate-ping'
-                  : apiConfig.connectionState === 'not_configured'
-                  ? 'bg-amber-400'
                   : 'bg-rose-500'
               }`}
             />
             <span>
-              {isConnected
-                ? 'API Connected'
-                : isConfiguring
-                ? 'Verifying...'
-                : apiConfig.connectionState === 'not_configured'
-                ? 'Configure API Key'
-                : 'Connection Error'}
+              {isConnected ? 'Proxy Connected' : 'Connection Error'}
             </span>
-          </button>
+          </div>
         </div>
       </div>
 
       {/* Main Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Editor (7cols on large) */}
         <div className="lg:col-span-7 w-full">
           <TextEditor
             text={text}
@@ -169,12 +168,9 @@ export const Studio: React.FC<StudioProps> = ({
             maxChars={50000}
             adjustments={adjustments}
             setAdjustments={setAdjustments}
-            apiConfig={apiConfig}
-            setActiveTab={setActiveTab}
           />
         </div>
 
-        {/* Control Config Panel (5cols on large) */}
         <div className="lg:col-span-5 w-full flex flex-col gap-4 h-[520px]">
           <div className="flex-grow overflow-hidden h-[444px]">
             <ConfigPanel
@@ -201,8 +197,9 @@ export const Studio: React.FC<StudioProps> = ({
 
           <button
             onClick={onGenerate}
-            disabled={isGenerating || !text.trim()}
+            disabled={!canGenerate}
             type="button"
+            title={isConnected ? 'Generate Speech (Ctrl+Enter)' : 'Connection error — cannot generate'}
             className="btn-primary w-full py-3.5 rounded-2xl flex items-center justify-center gap-3 shadow-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Sparkles className={`h-4.5 w-4.5 ${isGenerating ? 'animate-spin' : ''}`} />
@@ -210,6 +207,11 @@ export const Studio: React.FC<StudioProps> = ({
               {isGenerating ? 'Synthesizing...' : 'Generate Speech'}
             </span>
           </button>
+          {!isConnected && (
+            <p className="text-[10px] text-rose-400/70 text-center -mt-1">
+              Connection error. Check your proxy connection.
+            </p>
+          )}
         </div>
       </div>
 
@@ -223,6 +225,7 @@ export const Studio: React.FC<StudioProps> = ({
             isStale={isStale}
             autoPlay={settings.autoPlayGenerated}
             defaultSpeed={settings.defaultPlaybackSpeed}
+            format={format}
             onDelete={onClearActiveAudio}
             onRegenerate={onGenerate}
           />
@@ -232,14 +235,13 @@ export const Studio: React.FC<StudioProps> = ({
             <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest">Speech Studio Idle</h3>
             <p className="text-xs text-white/30 mt-1.5 max-w-md">
               {isConnected
-                ? "Enter your script above and click 'Generate Speech' to synthesize organic voice-overs."
-                : "Setup your OpenRouter API Key under the API tab to activate natural speech synthesis."}
+                ? "Enter your script above and click 'Generate Speech' to synthesize organic voice-overs. Press Ctrl+Enter to generate quickly."
+                : "Connection to the proxy failed. Please check your Supabase Edge Function deployment."}
             </p>
           </div>
         )}
       </div>
 
-      {/* Request Inspector Modal */}
       <RequestInspector
         isOpen={isInspectorOpen}
         onClose={() => setIsInspectorOpen(false)}
@@ -250,6 +252,7 @@ export const Studio: React.FC<StudioProps> = ({
         sampleRate={sampleRate}
         speed={speed}
         instructions={builtRequest.body.instructions || ''}
+        narratorMode={narratorMode}
         adjustments={adjustments}
         appliedDirectives={builtRequest.appliedDirectives}
         apiKeyProvided={!!apiConfig.apiKey}

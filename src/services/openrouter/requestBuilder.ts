@@ -12,7 +12,27 @@ export const NARRATOR_MODE_INSTRUCTIONS: Record<NarratorMode, string> = {
   news: 'Deliver with crisp, articulate, fast-paced broadcast journalism delivery.',
   commercial: 'Deliver with enthusiastic, warm, persuasive commercial energy.',
   audiobook: 'Deliver with rich, immersive, literary narration style and smooth pacing.',
-  conversational: 'Deliver with natural, casual, friendly conversational tone.'
+  conversational: 'Deliver with natural, casual, friendly conversational tone.',
+  cinematic: 'Adopt a deep, cinematic, epic trailer style. Speak with immense resonance, low pitch, sweeping dramatic weight, and theatrical intensity.',
+  podcast: 'Deliver text in a relaxed, casual, and authentic podcast host persona. Sound near-mic, intimate, friendly, and unscripted.',
+  educational: 'Speak like an encouraging teacher. Use a patient, slow, instructional, and highly clear voice designed for optimal comprehension.',
+  calm: 'Use a gentle, soft, and soothing voice. Reduce vocal sharpness, speak with peace, warmth, and low-stress inflection.',
+  professional: 'Speak with high confidence, polished vocabulary posture, and direct, credible vocal structure suitable for authoritative narration.',
+  corporate: 'Use a professional, formal, structured executive style. Speak with moderate, confident pacing suitable for corporate events and annual reports.',
+  inspirational: 'Infuse your delivery with motivational warmth, visionary optimism, and uplifting, slightly emotional energy designed to inspire audiences.',
+  dramatic: 'Deliver text with intense dramatic gravity, emotional weight, and deep theatrical expression to convey high-stakes narrative action.',
+  mystery: 'Speak in a low, curious, and highly intriguing tone. Emphasize mystery, shadow, and soft, hushed, deliberate pronunciations.',
+  suspense: 'Speak with calculated tension, a slightly breathy and urgent undertone. Pause unpredictably to build a sense of impending action.',
+  horror: 'Adopt a chilling, eerie, and gothic delivery. Integrate dark vocal color, whispered tones, and a scary, unsettling pacing.',
+  fantasy: 'Speak in a magical, whimsical, and classical voice. Bring elements of epic folklore, ancient wisdom, and light storytelling wonder to the reading.',
+  children: 'Use an animated, high-energy, playful, and friendly voice. Make vocal pitch varied and dramatic to engage young audiences with cartoon-like warmth.',
+  meditation: 'Deliver text in an extremely slow, mindful, spacious, and deeply tranquil voice. Pause long between sentences to foster deep relaxation.',
+  historical: 'Speak in a classic, archival, vintage, and nostalgic style. Sound dignified, wise, and historical as if reading from an ancient chronicle.',
+  sports: 'Adopt a rapid-fire, enthusiastic, and high-energy sports commentator voice. Speak with urgency, excitement, and explosive emphasis.',
+  advertising: 'Speak in a persuasive, charming, polished, and commercial-ready style. Sound highly marketable, enthusiastic, crisp, and brand-centered.',
+  newsanchor: 'Speak like a professional television news anchor. Deliver with formal confidence, impeccable diction, and bold, declarative vocal authority.',
+  character: 'Engage distinct theatrical vocal coloring, deep character acting, and narrative role-play flair to bring active dialogue to life.',
+  energetic: 'Deliver with high vitality, vibrant tone, fast pacing, and punchy, upbeat emphasis designed to maximize listener adrenaline.'
 };
 
 export const NARRATOR_MODE_LABELS: Record<NarratorMode, string> = {
@@ -22,13 +42,32 @@ export const NARRATOR_MODE_LABELS: Record<NarratorMode, string> = {
   news: 'News Broadcast',
   commercial: 'Commercial',
   audiobook: 'Audiobook',
-  conversational: 'Conversational'
+  conversational: 'Conversational',
+  cinematic: 'Cinematic',
+  podcast: 'Podcast',
+  educational: 'Educational',
+  calm: 'Calm',
+  professional: 'Professional',
+  corporate: 'Corporate',
+  inspirational: 'Inspirational',
+  dramatic: 'Dramatic',
+  mystery: 'Mystery',
+  suspense: 'Suspense',
+  horror: 'Horror',
+  fantasy: 'Fantasy',
+  children: 'Children',
+  meditation: 'Meditation',
+  historical: 'Historical',
+  sports: 'Sports Commentary',
+  advertising: 'Advertising',
+  newsanchor: 'News Anchor',
+  character: 'Character Narration',
+  energetic: 'Energetic'
 };
 
 /**
  * Centralized TTS Request Builder.
  * Receives the complete current configuration state and produces the exact request payload sent to OpenRouter.
- * Guarantees clean manuscript input, proper voice mapping, instruction generation, and metadata tracking.
  */
 export function buildTTSRequest(config: TTSStudioConfig): BuiltTTSRequest {
   const {
@@ -40,13 +79,12 @@ export function buildTTSRequest(config: TTSStudioConfig): BuiltTTSRequest {
     narratorMode,
     speed,
     instructions,
-    format
+    format,
+    sampleRate
   } = config;
 
-  // 1. Clean Manuscript Text (0 Markdown, 0 UI metadata, 0 brackets)
   const cleanText = text.trim();
 
-  // 2. Validate Speaker / Voice ID against model support
   const validVoices = selectedModel.voices.map((v) => v.id);
   const effectiveVoice = validVoices.includes(voice)
     ? voice
@@ -55,7 +93,6 @@ export function buildTTSRequest(config: TTSStudioConfig): BuiltTTSRequest {
   const voiceName =
     selectedModel.voices.find((v) => v.id === effectiveVoice)?.name || effectiveVoice;
 
-  // 3. Compile Segment Voice Directives
   const appliedDirectives: string[] = [];
 
   const validAdjustments = [...adjustments]
@@ -109,7 +146,6 @@ export function buildTTSRequest(config: TTSStudioConfig): BuiltTTSRequest {
     }
   }
 
-  // 4. Assemble Instructions Payload (if supported by model)
   const narratorInstruction = NARRATOR_MODE_INSTRUCTIONS[narratorMode] || '';
   const instructionParts: string[] = [];
 
@@ -140,7 +176,6 @@ export function buildTTSRequest(config: TTSStudioConfig): BuiltTTSRequest {
 
   const finalInstructionsString = instructionParts.join('\n\n');
 
-  // 5. Build HTTP Body Payload for OpenRouter
   const body: Record<string, any> = {
     model: selectedModel.id,
     input: cleanText,
@@ -152,13 +187,19 @@ export function buildTTSRequest(config: TTSStudioConfig): BuiltTTSRequest {
     body.speed = speed;
   }
 
+  if (sampleRate) {
+    const rateNum = parseInt(sampleRate.replace(/\s*Hz/i, ''), 10);
+    if (!isNaN(rateNum)) {
+      body.sample_rate = rateNum;
+    }
+  }
+
   if (selectedModel.supportsInstructions && finalInstructionsString.length > 0) {
     body.instructions = finalInstructionsString;
   }
 
-  // 6. Generate Metadata Summary (Displayed under Audio Player)
   const modeLabel = NARRATOR_MODE_LABELS[narratorMode] || 'Standard';
-  const speedDisplay = `${speed.toFixed(2)}×`;
+  const speedDisplay = `${speed.toFixed(2)}x`;
   const metadataSummary = `${modeLabel} · Voice: ${voiceName} · ${speedDisplay} · ${format.toUpperCase()}`;
 
   return {
